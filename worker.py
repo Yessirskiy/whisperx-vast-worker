@@ -1,0 +1,103 @@
+import os
+import random
+
+from vastai import (
+    Worker,
+    WorkerConfig,
+    HandlerConfig,
+    LogActionConfig,
+    BenchmarkConfig,
+)
+
+import os
+import random
+import base64
+
+# --- Constants ----------------------------------------------------------------
+
+BENCHMARK_DIR = "benchmarks"
+
+
+# --- Model configuration ------------------------------------------------------
+
+MODEL_SERVER_URL = "http://127.0.0.1"
+MODEL_SERVER_PORT = 8000
+MODEL_LOG_FILE = "/var/log/model.log"
+
+MODEL_LOAD_LOG_MSG = [
+    "Application startup complete.",
+]
+
+MODEL_ERROR_LOG_MSGS = [
+    "Transcription Error:",
+    "Request Error",
+    "Traceback (most recent call last):",
+]
+
+MODEL_INFO_LOG_MSGS = [
+    "Logging into Hugging Face...",
+    "Hugging Face login successful.",
+    "Loading WhisperX",
+    "INFO-whisperx",
+]
+
+
+# --- Benchmark data generation -----------------------------------------------
+
+
+def whisperx_benchmark_generator() -> dict:
+    wav_files = [f for f in os.listdir(BENCHMARK_DIR) if f.lower().endswith(".wav")]
+
+    if not wav_files:
+        raise RuntimeError("No WAV files found in benchmarks/")
+
+    chosen = random.choice(wav_files)
+    path = os.path.join(BENCHMARK_DIR, chosen)
+
+    with open(path, "rb") as f:
+        audio_bytes = f.read()
+
+    audio_b64 = base64.b64encode(audio_bytes).decode("utf-8")
+
+    return {"audio": audio_b64}
+
+
+# --- Workload computation ----------------------------------------------------
+
+
+def compute_workload(payload: dict) -> float:
+    audio_b64 = payload.get("audio")
+
+    if not audio_b64:
+        return 0.0
+
+    return len(audio_b64)
+
+
+# --- Worker configuration -----------------------------------------------------
+
+worker_config = WorkerConfig(
+    model_server_url=MODEL_SERVER_URL,
+    model_server_port=MODEL_SERVER_PORT,
+    model_log_file=MODEL_LOG_FILE,
+    handlers=[
+        HandlerConfig(
+            route="/transcribe",
+            allow_parallel_requests=False,
+            max_queue_time=60.0,
+            workload_calculator=compute_workload,
+            benchmark_config=BenchmarkConfig(
+                generator=whisperx_benchmark_generator,
+                runs=5,
+                concurrency=10,
+            ),
+        ),
+    ],
+    log_action_config=LogActionConfig(
+        on_load=MODEL_LOAD_LOG_MSG,
+        on_error=MODEL_ERROR_LOG_MSGS,
+        on_info=MODEL_INFO_LOG_MSGS,
+    ),
+)
+
+Worker(worker_config).run()
