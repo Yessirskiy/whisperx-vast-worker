@@ -23,6 +23,7 @@ BENCHMARK_DIR = "benchmarks"
 MODEL_SERVER_URL = "http://127.0.0.1"
 MODEL_SERVER_PORT = 8000
 MODEL_LOG_FILE = "/var/log/model.log"
+MODEL_HEALTHCHECK_ENDPOINT = "/health"
 
 MODEL_LOAD_LOG_MSG = [
     "Application startup complete.",
@@ -80,6 +81,7 @@ worker_config = WorkerConfig(
     model_server_url=MODEL_SERVER_URL,
     model_server_port=MODEL_SERVER_PORT,
     model_log_file=MODEL_LOG_FILE,
+    model_healthcheck_url=MODEL_HEALTHCHECK_ENDPOINT,
     handlers=[
         HandlerConfig(
             route="/transcribe",
