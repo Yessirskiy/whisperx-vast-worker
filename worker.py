@@ -1,5 +1,8 @@
 import os
 import random
+import base64
+import io
+import wave
 
 from vastai import (
     Worker,
@@ -9,13 +12,12 @@ from vastai import (
     BenchmarkConfig,
 )
 
-import os
-import random
-import base64
+from urllib.request import urlopen
 
 # --- Constants ----------------------------------------------------------------
 
 BENCHMARK_DIR = "benchmarks"
+PAYLOAD_DICT = {}
 
 
 # --- Model configuration ------------------------------------------------------
@@ -66,13 +68,36 @@ def whisperx_benchmark_generator() -> dict:
 # --- Workload computation ----------------------------------------------------
 
 
-def compute_workload(payload: dict) -> float:
-    audio_b64 = payload.get("audio")
+def compute_workload(json_payload: dict) -> float:
+    audio_url = json_payload.get("audio_url")
 
-    if not audio_b64:
-        return 0.0
+    if not audio_url:
+        return 0
 
-    return len(audio_b64)
+    return PAYLOAD_DICT.get(audio_url, 100)
+
+
+# --- Request Parser -----------------------------------------------------------
+
+
+def processRequest(json_payload: dict) -> dict:
+    audio_url = json_payload.get("audio_url")
+
+    if not audio_url:
+        raise ValueError("No audio_url provided")
+
+    with urlopen(audio_url) as response:
+        wav_bytes = response.read()
+
+    b64_content = base64.b64encode(wav_bytes).decode("utf-8")
+
+    with wave.open(io.BytesIO(wav_bytes), "rb") as wav_file:
+        frames = wav_file.getnframes()
+        framerate = wav_file.getframerate()
+        duration_seconds = frames / float(framerate) if framerate else 0.0
+
+    PAYLOAD_DICT[audio_url] = duration_seconds
+    return {"audio": b64_content}
 
 
 # --- Worker configuration -----------------------------------------------------
@@ -88,6 +113,7 @@ worker_config = WorkerConfig(
             allow_parallel_requests=False,
             max_queue_time=60.0,
             workload_calculator=compute_workload,
+            request_parser=processRequest,
             benchmark_config=BenchmarkConfig(
                 generator=whisperx_benchmark_generator,
                 runs=5,
