@@ -17,7 +17,6 @@ from urllib.request import urlopen
 # --- Constants ----------------------------------------------------------------
 
 BENCHMARK_DIR = "benchmarks"
-PAYLOAD_DICT = {}
 
 
 # --- Model configuration ------------------------------------------------------
@@ -68,13 +67,8 @@ def whisperx_benchmark_generator() -> dict:
 # --- Workload computation ----------------------------------------------------
 
 
-def compute_workload(json_payload: dict) -> float:
-    audio_url = json_payload.get("audio_url")
-
-    if not audio_url:
-        return 0
-
-    return PAYLOAD_DICT.get(audio_url, 100)
+def computeWorkload(json_payload: dict) -> float:
+    return json_payload.get("audio_len", 300)
 
 
 # --- Request Parser -----------------------------------------------------------
@@ -96,8 +90,7 @@ def processRequest(json_payload: dict) -> dict:
         framerate = wav_file.getframerate()
         duration_seconds = frames / float(framerate) if framerate else 0.0
 
-    PAYLOAD_DICT[audio_url] = duration_seconds
-    return {"audio": b64_content}
+    return {"audio": b64_content, "audio_len": duration_seconds}
 
 
 # --- Worker configuration -----------------------------------------------------
@@ -112,7 +105,7 @@ worker_config = WorkerConfig(
             route="/transcribe",
             allow_parallel_requests=False,
             max_queue_time=60.0,
-            workload_calculator=compute_workload,
+            workload_calculator=computeWorkload,
             request_parser=processRequest,
             benchmark_config=BenchmarkConfig(
                 generator=whisperx_benchmark_generator,
